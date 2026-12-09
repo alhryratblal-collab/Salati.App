@@ -1,0 +1,62 @@
+
+name: Build Salati APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get project
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build Android APK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "لم يتم العثور على ملف ZIP"
+            exit 1
+          fi
+
+          mkdir source
+          unzip -q "$ZIP" -d source
+
+          APP_DIR=$(find source -name capacitor.config.json -printf '%h\n' | head -n 1)
+          cd "$APP_DIR"
+
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+          npx cap add android
+          node scripts/prepare-android.mjs
+          npx cap sync android
+
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Salati-APK
+          path: source/**/android/app/build/outputs/apk/debug/app-debug.apk
+
+          
